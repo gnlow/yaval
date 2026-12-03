@@ -23,8 +23,18 @@ export async function yarun(
 ): Promise<string> {
     const { args = [], timeoutMs = 5000, memoryMb = 128, allow = [] } = opts
 
-    const fullScript = `globalThis.args = ${JSON.stringify(args)};\n${script}`
-
+    const HARDEN = String.raw`
+const Deno    = undefined
+const process = undefined
+const require = undefined
+const Buffer  = undefined
+const global  = undefined
+for (const k of ["Deno","process","require","Buffer","module","exports"]) {
+    try { delete globalThis[k] } catch {}
+}
+`
+    const fullScript = HARDEN + "\n" + `globalThis.args = ${JSON.stringify(args)};\n` + script
+    
     const moduleUrl = "data:text/typescript;base64," + toBase64Utf8(fullScript)
     const allowFlags = allow.map((p) => `--allow-${p}`)
 
