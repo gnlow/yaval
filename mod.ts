@@ -7,6 +7,16 @@ export interface RunOptions {
 
 const decoder = new TextDecoder()
 
+function toBase64Utf8(str: string): string {
+    const bytes = new TextEncoder().encode(str)
+    const chunkSize = 0x8000
+    let binary = ""
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+        binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize))
+    }
+    return btoa(binary)
+}
+
 export async function yarun(
     script: string,
     opts: RunOptions = {},
@@ -15,7 +25,7 @@ export async function yarun(
 
     const fullScript = `globalThis.args = ${JSON.stringify(args)};\n${script}`
 
-    const moduleUrl = "data:text/javascript;base64," + btoa(fullScript)
+    const moduleUrl = "data:text/javascript;base64," + toBase64Utf8(fullScript)
     const allowFlags = allow.map((p) => `--allow-${p}`)
 
     const child = new Deno.Command(Deno.execPath(), {
