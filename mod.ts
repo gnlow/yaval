@@ -17,6 +17,22 @@ function toBase64Utf8(str: string): string {
     return btoa(binary)
 }
 
+const basename = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p
+
+export function redact(text: string): string {
+    let out = text
+    out = out.replace(
+        /data:[^\s,;]*;base64,[A-Za-z0-9+/]+={0,2}/g,
+        "<script>",
+    )
+    out = out.replace(/file:\/\/[^\s:()]+/g, (m) => `<path>/${basename(m)}`)
+    out = out.replace(
+        /(?<!\S)\/(?:[^\s:()/]+\/)+[^\s:()/]+\.[A-Za-z0-9]+/g,
+        (m) => `<path>/${basename(m)}`,
+    )
+    return out
+}
+
 export async function yarun(
     script: string,
     opts: RunOptions = {},
@@ -34,7 +50,7 @@ for (const k of ["Deno","process","require","Buffer","module","exports"]) {
 }
 `
     const fullScript = HARDEN + "\n" + `globalThis.args = ${JSON.stringify(args)};\n` + script
-    
+
     const moduleUrl = "data:text/typescript;base64," + toBase64Utf8(fullScript)
     const allowFlags = allow.map((p) => `--allow-${p}`)
 
@@ -43,6 +59,7 @@ for (const k of ["Deno","process","require","Buffer","module","exports"]) {
             "run",
             ...allowFlags,
             "--no-prompt",
+            "--allow-import=none",
             `--v8-flags=--max-old-space-size=${memoryMb}`,
             moduleUrl,
         ],
@@ -52,7 +69,9 @@ for (const k of ["Deno","process","require","Buffer","module","exports"]) {
         env: {},
     }).spawn()
 
+    let timedOut = false
     const timer = setTimeout(() => {
+        timedOut = true
         try { child.kill("SIGKILL") } catch { }
     }, timeoutMs)
 
@@ -60,9 +79,11 @@ for (const k of ["Deno","process","require","Buffer","module","exports"]) {
         const { code: exitCode, stdout, stderr } = await child.output()
 
         if (exitCode !== 0) {
-            throw new Error(
-                `script exited with ${exitCode}: ${decoder.decode(stderr)}`,
-            )
+            const detail = redact(decoder.decode(stderr)).slice(0, 4000)
+            const reason = timedOut
+                ? `script timed out after ${timeoutMs}ms`
+                : `script exited with ${exitCode}`
+            return `${reason}: ${detail}`
         }
 
         return decoder.decode(stdout)
@@ -92,7 +113,10 @@ console.log(${JSON.stringify(sentinel)} + JSON.stringify({ v: __yavalValue }));
         .find((l) => l.startsWith(sentinel))
 
     if (line === undefined) {
-        throw new Error("yaval: failed to locate result in script output")
+        const detail = stdout.trim().slice(0, 2000)
+        throw new Error(
+            `yaval: failed to locate result in script output${detail ? `\n${detail}` : ""}`,
+        )
     }
 
     return JSON.parse(line.slice(sentinel.length)).v

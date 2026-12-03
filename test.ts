@@ -8,3 +8,10 @@ console.log(await yarun(`
     console.log(a)
     console.log(Deno)
 `))
+
+console.log(await yarun(`
+    import { say } from "https://esm.sh/cowsay"
+    console.log(say({ text: "hello" }))
+`))
+
+console.log("hii")
