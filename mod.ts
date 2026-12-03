@@ -57,6 +57,7 @@ const global  = undefined
 for (const k of [
     "Deno","process","require","Buffer","module","exports",
     "Worker","SharedWorker","SharedArrayBuffer","WebAssembly",
+    "navigator",
 ]) {
     try { delete globalThis[k] } catch {}
 }
