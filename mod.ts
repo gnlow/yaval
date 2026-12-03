@@ -25,13 +25,14 @@ export async function yarun(
 
     const fullScript = `globalThis.args = ${JSON.stringify(args)};\n${script}`
 
-    const moduleUrl = "data:text/javascript;base64," + toBase64Utf8(fullScript)
+    const moduleUrl = "data:text/typescript;base64," + toBase64Utf8(fullScript)
     const allowFlags = allow.map((p) => `--allow-${p}`)
 
     const child = new Deno.Command(Deno.execPath(), {
         args: [
             "run",
             ...allowFlags,
+            "--no-prompt",
             `--v8-flags=--max-old-space-size=${memoryMb}`,
             moduleUrl,
         ],
