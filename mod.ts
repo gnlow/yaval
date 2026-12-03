@@ -7,6 +7,10 @@ export interface RunOptions {
 
 const decoder = new TextDecoder()
 
+const MAX_OUTPUT = 1024 * 1024
+
+const ALL_PERMS = ["read", "write", "net", "env", "run", "ffi", "sys"] as const
+
 function toBase64Utf8(str: string): string {
     const bytes = new TextEncoder().encode(str)
     const chunkSize = 0x8000
@@ -15,6 +19,11 @@ function toBase64Utf8(str: string): string {
         binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize))
     }
     return btoa(binary)
+}
+
+function truncate(s: string, max: number): string {
+    if (s.length <= max) return s
+    return s.slice(0, max) + `\n...[truncated ${s.length - max} chars]`
 }
 
 const basename = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p
@@ -45,19 +54,28 @@ const process = undefined
 const require = undefined
 const Buffer  = undefined
 const global  = undefined
-for (const k of ["Deno","process","require","Buffer","module","exports"]) {
+for (const k of [
+    "Deno","process","require","Buffer","module","exports",
+    "Worker","SharedWorker","SharedArrayBuffer","WebAssembly",
+]) {
     try { delete globalThis[k] } catch {}
 }
 `
     const fullScript = HARDEN + "\n" + `globalThis.args = ${JSON.stringify(args)};\n` + script
 
     const moduleUrl = "data:text/typescript;base64," + toBase64Utf8(fullScript)
+
+    const allowedNames = new Set(allow.map((p) => p.split(/[=:]/)[0]))
     const allowFlags = allow.map((p) => `--allow-${p}`)
+    const denyFlags = ALL_PERMS
+        .filter((p) => !allowedNames.has(p))
+        .map((p) => `--deny-${p}`)
 
     const child = new Deno.Command(Deno.execPath(), {
         args: [
             "run",
             ...allowFlags,
+            ...denyFlags,
             "--no-prompt",
             "--allow-import=none",
             `--v8-flags=--max-old-space-size=${memoryMb}`,
@@ -86,7 +104,7 @@ for (const k of ["Deno","process","require","Buffer","module","exports"]) {
             return `${reason}: ${detail}`
         }
 
-        return decoder.decode(stdout)
+        return truncate(decoder.decode(stdout), MAX_OUTPUT)
     } finally {
         clearTimeout(timer)
     }
