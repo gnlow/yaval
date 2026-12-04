@@ -31,7 +31,7 @@ const basename = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p
 export function redact(text: string): string {
     let out = text
     out = out.replace(
-        /data:[^\s,;]*;base64,[A-Za-z0-9+/]+={0,2}/g,
+        /data:\S*?;base64,\S*?(?=:\d+:\d+|[\s)]|$)/g,
         "<script>",
     )
     out = out.replace(/file:\/\/[^\s:()]+/g, (m) => `<path>/${basename(m)}`)
